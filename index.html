@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Terrace House: CSS 3D model</title>
+<meta name="claude:search" content="Interactive pure-CSS 3D model of a modern white blocky terrace house with furnished living, kitchen, bedroom and lounge, roof skylights, a rooftop-ledge pool, timber stairs and a patio. Orbit, pan and zoom, switch day, sunset and night lighting, exterior, cutaway and x-ray views, and VI or EN language. Resembles a voxel-style architectural diorama.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#e9f1ee;--panel:rgba(12,26,31,.7);--accent:#f0b45a;--line:rgba(255,255,255,.16);--grass:#5e8250;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
+*{box-sizing:border-box}
+body{margin:0;height:100%;overflow:hidden;font:400 14px/1.4 "Bricolage Grotesque",system-ui,sans-serif;color:var(--ink);
+  background:linear-gradient(180deg,#132c37 0%,#2b5964 52%,#d99a68 100%)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:#132c37;z-index:10}
+
+/* ---------- sky (opacity-only crossfades) ---------- */
+.sk{position:fixed;inset:0;opacity:0;transition:opacity 1.4s;pointer-events:none}
+.s1{background:linear-gradient(180deg,#3a3f73 0%,#c4607a 48%,#ffb060 100%)}
+.s2{background:linear-gradient(180deg,#050b1c 0%,#0e2038 55%,#1c3345 100%)}
+.s2:after{content:"";position:absolute;inset:0 0 40%;background:radial-gradient(1.2px 1.2px at 30px 40px,#fff,transparent),radial-gradient(1px 1px at 110px 90px,#cfe,transparent),radial-gradient(1.6px 1.6px at 70px 130px,#fff,transparent);background-size:150px 150px}
+.sunset .s1,.night .s2{opacity:1}
+.orb{position:fixed;left:72%;top:10%;width:60px;height:60px;border-radius:50%;pointer-events:none;transition:transform 1.4s,opacity 1.4s,background 1.4s}
+.sun{background:#ffeaa0;box-shadow:0 0 40px 16px rgba(255,230,150,.35)}
+.sunset .sun{transform:translate(-18vw,40vh);background:#ff944a;box-shadow:0 0 50px 20px rgba(255,140,70,.4)}
+.night .sun{transform:translate(-18vw,70vh);opacity:0}
+.moon{background:#e9f0ff;opacity:0;transform:translate(-8vw,6vh);box-shadow:0 0 30px 10px rgba(200,220,255,.25)}
+.night .moon{opacity:1}
+
+/* ---------- 3D stage ---------- */
+#vp{position:absolute;inset:0;perspective:2200px;touch-action:none;cursor:grab;overflow:hidden}
+#vp.drag{cursor:grabbing}
+#cam{position:absolute;left:50%;top:56%;width:0;height:0;transform-style:preserve-3d;will-change:transform}
+#scene,.grp{position:absolute;left:0;top:0;transform-style:preserve-3d}
+#scene{--tn:rgba(0,0,0,0);--lo:.5}
+
+/* Blocks: positioned by --x --y --z (centre x/z, base y), sized by --w --h --d.
+   Faces carry a lighting tint (--tn) set from JS; emissive/glass faces skip it. */
+.bx{position:absolute;left:0;top:0;transform-style:preserve-3d;
+  transform:translate3d(calc(var(--x)*1px),calc(-1px*(var(--y) + var(--h)/2)),calc(var(--z)*1px))}
+.bx>i{position:absolute;display:block;backface-visibility:hidden;
+  background:linear-gradient(var(--tn),var(--tn)),linear-gradient(rgba(0,0,0,var(--s)),rgba(0,0,0,var(--s))),var(--c)}
+.bx>.T{--s:0;   width:calc(var(--w)*1px);height:calc(var(--d)*1px);left:calc(var(--w)*-.5px);top:calc(var(--d)*-.5px);transform:rotateX(90deg) translateZ(calc(var(--h)*.5px))}
+.bx>.F{--s:.1;  width:calc(var(--w)*1px);height:calc(var(--h)*1px);left:calc(var(--w)*-.5px);top:calc(var(--h)*-.5px);transform:translateZ(calc(var(--d)*.5px))}
+.bx>.B{--s:.32; width:calc(var(--w)*1px);height:calc(var(--h)*1px);left:calc(var(--w)*-.5px);top:calc(var(--h)*-.5px);transform:rotateY(180deg) translateZ(calc(var(--d)*.5px))}
+.bx>.R{--s:.18; width:calc(var(--d)*1px);height:calc(var(--h)*1px);left:calc(var(--d)*-.5px);top:calc(var(--h)*-.5px);transform:rotateY(90deg) translateZ(calc(var(--w)*.5px))}
+.bx>.L{--s:.4;  width:calc(var(--d)*1px);height:calc(var(--h)*1px);left:calc(var(--d)*-.5px);top:calc(var(--h)*-.5px);transform:rotateY(-90deg) translateZ(calc(var(--w)*.5px))}
+
+.gr>.T{--c:var(--grass)}
+.fl>.T{--c:#cfa670}
+.glass>i{background:var(--c);border:1px solid rgba(255,255,255,.45)}
+/* warm lamps: no box-shadow, they simply ignore the night tint and brighten as --lo falls */
+.em>i{background:linear-gradient(rgba(60,45,25,var(--lo)),rgba(60,45,25,var(--lo))),var(--c)}
+.pl>i:not(.T){display:none}
+.glowp>.T{background:radial-gradient(closest-side,rgba(255,176,90,.6),transparent);opacity:.2;transition:opacity 1.2s}
+.cy>.T{background:radial-gradient(closest-side,rgba(110,230,255,.7),transparent)}
+.sunset .glowp>.T{opacity:.6}.night .glowp>.T{opacity:1}
+.halo>i{background:radial-gradient(closest-side,rgba(255,196,110,.55),transparent);opacity:0;transition:opacity 1.2s}
+.sunset .halo>i{opacity:.3}.night .halo>i{opacity:1}
+.shadow>.T{background:radial-gradient(closest-side,rgba(0,0,0,.38),transparent)}
+.water>.T{background:linear-gradient(var(--tn),var(--tn)),linear-gradient(115deg,#2a9bd0 0,#5bc8ea 28%,#2a9bd0 55%,#86def6 78%,#2a9bd0 100%);background-size:100% 100%,300% 100%;animation:shimmer 7s linear infinite}
+.sea>.T{background:linear-gradient(var(--tn),var(--tn)),linear-gradient(115deg,#24789f,#3da2c8 40%,#24789f);background-size:100% 100%,250% 100%;animation:shimmer 14s linear infinite}
+.rip>.T{background:radial-gradient(closest-side,transparent 55%,rgba(255,255,255,.55) 64%,transparent 72%);animation:rp 5s ease-in-out infinite}
+.rip2>.T{animation-delay:-2.5s}
+@keyframes shimmer{to{background-position:0 0,-300% 0}}
+@keyframes rp{50%{opacity:.15}}
+@keyframes sw{from{transform:rotateZ(-2deg) rotateX(1.2deg)}to{transform:rotateZ(2deg) rotateX(-1.2deg)}}
+.sw{animation:sw 4.6s ease-in-out infinite alternate;animation-delay:var(--dl,0s)}
+
+/* Cutaway: front walls fold flat, roof lifts and ghosts. Roof lift and upper-floor hiding are separate toggles. */
+.front1,.front2,.roof{transition:transform 1s cubic-bezier(.6,0,.2,1)}
+.front2{transform-origin:0 -120px 0}
+.roof .bx>i,.wall>i{transition:opacity .8s}
+.cut .front1,.cut .front2{transform:scaleY(.01)}
+.cut .roof,.lift .roof{transform:translateY(-340px)}
+.cut .roof .bx>i{opacity:.14}
+.xray .wall>i,.xray .roof .bx>i{opacity:.2}
+.hu :is(.up,.front2,.roof) .bx>i{opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}
+
+/* Lite mode: drop decorative work, keep structure */
+.lite .dt,.lite .halo{display:none}
+.lite .water>.T,.lite .sea>.T,.lite .rip>.T,.lite .sw{animation:none}
+.lite .glass>i{border:0}
+.lite .hud{background:rgba(12,26,31,.9)}
+
+/* ---------- HUD ---------- */
+.hud{position:absolute;z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+body:not(.lite) .hud{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.title{left:max(16px,env(safe-area-inset-left));top:calc(16px + env(safe-area-inset-top,0px));padding:12px 16px;max-width:min(340px,calc(100vw - 32px));display:flex;gap:12px;align-items:flex-start}
+.title h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.title p{margin:4px 0 0;opacity:.8;font-size:13px}
+.lg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
+.lg button{border-radius:0;padding:4px 9px;min-height:30px;font-size:12px}
+.bar{left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));padding:8px;display:flex;gap:6px 14px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100vw - 24px);max-height:42vh;overflow:auto}
+.grpb{display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:center}
+.grpb+.grpb{border-left:1px solid var(--line);padding-left:12px}
+.bar span{font-size:12px;opacity:.65;margin-right:2px}
+button{font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:8px;padding:7px 11px;cursor:pointer;min-height:36px}
+button:hover{background:rgba(255,255,255,.1)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed="true"]{background:var(--accent);color:#1b1a14;font-weight:600}
+.lbs{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
+.lb{position:absolute;left:0;top:0;padding:2px 8px;border-radius:99px;background:rgba(10,22,28,.72);font-size:11px;white-space:nowrap;transition:opacity .4s;will-change:transform}
+.lb.i,.lb.e{opacity:1}.lb.i{opacity:0}
+.cut .lb.i,.xray .lb.i{opacity:1}.cut .lb.e,.xray .lb.e{opacity:0}.hu .lb.u{opacity:0}
+@media (max-width:640px){.grpb+.grpb{border-left:0;padding-left:0}button{padding:5px 8px;min-height:32px;font-size:12px}}
+@media (prefers-reduced-motion:reduce){.water>.T,.sea>.T,.rip>.T,.sw{animation:none}.front1,.front2,.roof,.roof .bx>i,.wall>i,.sk,.orb,.glowp>.T,.halo>i,.lb{transition:none}}
+</style>
+</head>
+<body>
+<div class="sk s1"></div><div class="sk s2"></div><div class="orb sun"></div><div class="orb moon"></div>
+<div id="vp"><div id="cam"><div id="scene"></div></div></div>
+<div class="lbs" id="lbs"></div>
+
+<header class="hud title"><div><h1 data-i="t">Terrace House</h1><p id="cap"></p></div>
+  <div class="lg" role="group" aria-label="Language"><button data-lang="vi" aria-pressed="false">VI</button><button data-lang="en" aria-pressed="true">EN</button></div></header>
+
+<nav class="hud bar" aria-label="Model controls">
+  <div class="grpb" id="modes"><span data-i="v">View</span>
+    <button data-mode="ext" data-i="ext" aria-pressed="true">Exterior</button>
+    <button data-mode="cut" data-i="cut" aria-pressed="false">Cutaway</button>
+    <button data-mode="xray" data-i="xray" aria-pressed="false">X-ray</button>
+    <button data-tg="lift" data-i="lift" aria-pressed="false">Lift roof</button>
+    <button data-tg="hu" data-i="hu" aria-pressed="false">Hide upper floor</button></div>
+  <div class="grpb" id="lts"><span data-i="li">Light</span>
+    <button data-lt="day" data-i="day" aria-pressed="true">Day</button>
+    <button data-lt="sunset" data-i="sunset" aria-pressed="false">Sunset</button>
+    <button data-lt="night" data-i="night" aria-pressed="false">Night</button></div>
+  <div class="grpb" id="pres"><span data-i="cm">Camera</span>
+    <button data-pre="over" data-i="over" aria-pressed="true">Overview</button>
+    <button data-pre="living" data-i="living" aria-pressed="false">Living &amp; kitchen</button>
+    <button data-pre="upper" data-i="upper" aria-pressed="false">Upper floor</button>
+    <button data-pre="pool" data-i="pool" aria-pressed="false">Pool &amp; patio</button></div>
+  <div class="grpb">
+    <button id="zo" data-a="zo">&minus;</button><button id="zi" data-a="zi">+</button>
+    <button id="orb" data-i="orb" aria-pressed="false">Auto-orbit</button><button id="rst" data-i="rst">Reset</button>
+    <button id="qb"></button></div>
+</nav>
+
+<script>
+/* ============ i18n (set DEFAULT_LANG to 'vi' or 'en'; choice persists in localStorage) ============ */
+const DEFAULT_LANG='en';
+const T={
+en:{t:'Terrace House',v:'View',ext:'Exterior',cut:'Cutaway',xray:'X-ray',lift:'Lift roof',hu:'Hide upper floor',li:'Light',day:'Day',sunset:'Sunset',night:'Night',cm:'Camera',over:'Overview',living:'Living & kitchen',upper:'Upper floor',pool:'Pool & patio',zo:'Zoom out',zi:'Zoom in',orb:'Auto-orbit',rst:'Reset',q:'Quality',auto:'Auto',high:'High',lite:'Lite',
+ c_over:'Full exterior. Drag to orbit, Shift-drag to pan, scroll to zoom.',c_living:'Living room and kitchen with the front wall and roof removed.',c_upper:'Bedroom, lounge and the top of the staircase.',c_pool:'Ledge pool, timber steps and the patio nook.',
+ m_ext:'Exterior: walls and roof closed.',m_cut:'Cutaway: front walls folded down, roof lifted.',m_xray:'X-ray: walls and roof turned translucent.',l_day:'Daylight.',l_sunset:'Sunset: warm light, lamps begin to glow.',l_night:'Night: lamps and pool light glow.',
+ r_living:'Living room',r_kitchen:'Kitchen & dining',r_stairs:'Stairs',r_bed:'Bedroom',r_lounge:'Lounge',r_terrace:'Terrace',r_pool:'Pool',r_patio:'Patio',r_roof:'Roof',
+ aria:'3D house model. Drag to rotate, Shift-drag to pan, scroll to zoom.'},
+vi:{t:'Nhà phố sân thượng',v:'Chế độ xem',ext:'Bên ngoài',cut:'Mặt cắt',xray:'Xuyên thấu',lift:'Nhấc mái',hu:'Ẩn tầng trên',li:'Ánh sáng',day:'Ban ngày',sunset:'Hoàng hôn',night:'Ban đêm',cm:'Góc nhìn',over:'Toàn cảnh',living:'Phòng khách & bếp',upper:'Tầng trên',pool:'Hồ bơi & sân',zo:'Thu nhỏ',zi:'Phóng to',orb:'Tự xoay',rst:'Đặt lại',q:'Chất lượng',auto:'Tự động',high:'Cao',lite:'Nhẹ',
+ c_over:'Toàn cảnh bên ngoài. Kéo để xoay, Shift+kéo để di chuyển, cuộn để phóng to.',c_living:'Phòng khách và bếp, đã bỏ tường trước và mái.',c_upper:'Phòng ngủ, phòng sinh hoạt và đỉnh cầu thang.',c_pool:'Hồ bơi bậc thềm, bậc gỗ và góc sân.',
+ m_ext:'Bên ngoài: tường và mái đóng kín.',m_cut:'Mặt cắt: tường trước hạ xuống, mái nhấc lên.',m_xray:'Xuyên thấu: tường và mái trong mờ.',l_day:'Ánh sáng ban ngày.',l_sunset:'Hoàng hôn: ánh sáng ấm, đèn bắt đầu sáng.',l_night:'Ban đêm: đèn và đèn hồ bơi tỏa sáng.',
+ r_living:'Phòng khách',r_kitchen:'Bếp & phòng ăn',r_stairs:'Cầu thang',r_bed:'Phòng ngủ',r_lounge:'Phòng sinh hoạt',r_terrace:'Sân thượng',r_pool:'Hồ bơi',r_patio:'Sân hiên',r_roof:'Mái',
+ aria:'Mô hình nhà 3D. Kéo để xoay, Shift+kéo để di chuyển, cuộn để phóng to.'}};
+const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s),bd=document.body;
+const st=(k,v)=>{try{return v===undefined?localStorage.getItem(k):localStorage.setItem(k,v)}catch(e){}};
+let lang=st('tl-lang');if(!T[lang])lang=DEFAULT_LANG;
+let capKey='c_over';
+
+/* ============ Palette & block builder (DocumentFragment per group, cloned face template) ============ */
+const P={w:'#f2f1ed',k:'#22252a',t:'#b9824b',oak:'#cfa670',g:'rgba(150,205,230,.30)',earth:'#6b5240',water:'#2f9fd0',
+ cab:'#34383d',cab2:'#e9e7e2',stone:'#d8d6d0',sage:'#7d8f78',tan:'#c58d5a',lin:'#ece8df',bl:'#5b7388',rug:'#b86f4f',
+ rug2:'#8d6f62',lamp:'#ffd28a',leaf:'#4f8a4a',pot:'#8a8f93',bam:'#7aa24a',rock:'#7b7f80',cush:'#e0b46b'};
+const S=$('#scene'),root=document.createDocumentFragment(),gs=[];
+const tp=document.createElement('template');tp.innerHTML='<i class=T></i><i class=F></i><i class=B></i><i class=R></i><i class=L></i>';
+const G=(n,par)=>{const el=document.createElement('div');el.className='grp '+n;const g={el,f:document.createDocumentFragment()};(par?par.f:root).appendChild(el);gs.push(g);return g};
+/* B(group, colour, x, baseY, z, w, h, d, classes): x/z are centres, y is the base. Class "dt" = fine detail, hidden in Lite mode */
+const B=(g,c,x,y,z,w,h,d,k='')=>{const e=document.createElement('div');e.className='bx '+k;
+  e.style.cssText=`--x:${x};--y:${y};--z:${z};--w:${w};--h:${h};--d:${d};--c:${P[c]||c}`;
+  e.appendChild(tp.content.cloneNode(true));g.f.appendChild(e);return e};
+const H=(g,x,y,z,s=46)=>B(g,'#000',x,y-s/2,z,s,s,s,'halo');   // lamp glow sprite (night)
+let sd=7;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
+/* swaying plant: outer group positions it, inner group rotates about the base (compositor-driven animation) */
+const SW=(par,x,z,dl)=>{const o=G('',par);o.el.style.transform=`translate3d(${x}px,0,${z}px)`;const s=G('sw',o);s.el.style.setProperty('--dl',dl+'s');return s};
+
+const core=G('core'),f1=G('front1'),up=G('up'),f2=G('front2'),roof=G('roof');
+
+/* ============ Site ============ */
+B(core,'earth',0,-40,-15,860,40,630,'gr');
+B(core,'#2a7ea6',0,-42,460,1500,2,320,'pl sea');
+[[-260,310],[-90,312],[120,308],[300,312]].forEach(([x,z])=>B(core,'rock',x,-42,z,90,42,40));
+B(core,'#000',80,.5,0,560,.5,380,'pl shadow');
+
+/* ============ Ground floor (x -200..120, z -120..120) ============ */
+B(core,'oak',-40,0,0,320,4,240);
+B(core,'w',-40,4,-116,328,106,8,'wall');
+B(core,'w',-196,4,0,8,106,232,'wall');
+B(core,'w',116,4,0,8,106,232,'wall');
+// front wall (collapses in cutaway)
+B(f1,'w',-181,4,116,22,106,8,'wall'); B(f1,'g',-110,4,117,120,100,2,'glass');
+B(f1,'w',-40,4,116,20,106,8,'wall');  B(f1,'g',35,4,117,130,100,2,'glass');
+B(f1,'w',112,4,116,24,106,8,'wall');  B(f1,'k',-40,104,118,330,6,10);
+[-110,35].forEach(x=>B(f1,'k',x,4,118,2.5,100,2.5,'dt'));   // window mullions
+// ceiling / upper floor slab with stair opening (x 75..115, z -105..32)
+B(core,'w',-62.5,110,0,275,10,240,'fl'); B(core,'w',97.5,110,-112.5,45,10,15,'fl'); B(core,'w',97.5,110,76,45,10,88,'fl');
+
+/* Living (x -190..-45) */
+B(core,'rug',-120,4,-55,110,1,80);  B(core,'#000',-120,4.6,-55,170,.5,130,'pl glowp');
+B(core,'sage',-120,4,-95,96,14,28); B(core,'sage',-120,12,-106,96,22,8);
+B(core,'sage',-170,4,-95,8,22,28);  B(core,'sage',-70,4,-95,8,22,28);
+B(core,'t',-120,4,-55,44,10,24);    B(core,'oak',-120,14,-55,48,2,28);
+B(core,'tan',-120,4,-8,30,12,26);   B(core,'tan',-120,12,3,30,20,6);
+B(core,'k',-188,4,-20,10,18,60);    B(core,'k',-190,22,-20,3,28,52);
+B(core,'k',-178,4,-98,3,52,3);      B(core,'lamp',-178,48,-98,12,12,12,'em'); H(core,-178,54,-98);
+B(core,'pot',-180,4,95,14,10,14);   B(core,'leaf',-180,14,95,16,32,16);
+// shelving, books, wall frame, coffee-table decor
+B(core,'t',-150,58,-106,52,3,10);B(core,'t',-150,78,-106,52,3,10);
+[[-168,'bl',58],[-160,'rug',58],[-152,'cush',58],[-165,'sage',78],[-156,'tan',78]].forEach(([x,c,y])=>B(core,c,x,y+3,-106,6,13,8,'dt'));
+B(core,'tan',-95,62,-110.5,34,24,2);B(core,'lin',-95,65,-109.8,28,18,1);
+B(core,'w',-124,16,-55,10,5,10,'dt');B(core,'leaf',-124,21,-55,7,6,7,'dt');B(core,'sage',-112,16,-55,12,2,16,'dt');
+B(core,'k',-185,50,-20,2,2,50,'dt');                      // TV console shelf edge
+/* Kitchen / dining (x -30..70) */
+B(core,'cab',20,4,-104,100,26,22);  B(core,'stone',20,30,-104,102,3,24);
+B(core,'cab2',20,66,-108,100,26,14);
+B(core,'cab',10,4,-55,70,26,26);    B(core,'stone',10,30,-55,74,3,30);
+// sink + tap, hob + burners + hood, fruit bowl
+B(core,'#7d868c',2,33,-55,20,1.2,15,'dt');B(core,'k',2,33,-62,2,11,2,'dt');B(core,'k',2,43,-58.5,2,2,8,'dt');
+B(core,'k',42,33,-104,34,1.5,18);
+[[35,-108],[49,-108],[35,-100],[49,-100]].forEach(([x,z])=>B(core,'#555c61',x,34.5,z,8,.8,6,'dt'));
+B(core,'#9aa0a4',42,58,-108,36,8,16);
+B(core,'w',28,33,-55,14,3,14,'dt');B(core,'#d9503a',28,36,-55,8,4,8,'dt');
+[-12,10,32].forEach(x=>{B(core,'t',x,4,-34,10,16,10);B(core,'cush',x,20,-34,10,3,10);B(core,'k',x,4,-34,2,16,2,'dt')});
+B(core,'t',10,24,35,56,3,32);       B(core,'t',10,4,35,6,20,6);
+[[-2,10],[22,10],[-2,58],[22,58]].forEach(([x,z])=>{B(core,'t',x,4,z,12,13,12);B(core,'t',x,17,z+(z<35?-5:5),12,10,2)});
+// tableware: plates, cups, vase
+[[-5,28],[25,28],[-5,42],[25,42]].forEach(([x,z])=>{B(core,'w',x,27,z,11,1,11,'dt');B(core,'#7fb3d5',x+7,27,z,4,5,4,'dt')});
+B(core,'#7fb3d5',10,27,35,6,9,6,'dt');B(core,'leaf',10,36,35,9,8,9,'dt');
+[[-5,-55],[25,-55],[10,35]].forEach(([x,z])=>{B(core,'k',x,88,z,1,22,1);B(core,'lamp',x,80,z,18,8,18,'em');H(core,x,84,z,50)});
+B(core,'#000',10,4.6,35,120,.5,100,'pl glowp');
+/* Interior stairs (8 steps climbing toward +z) with handrail */
+for(let i=0;i<8;i++){const y=4+14.5*(i+1),z=-97+16*i;B(core,'t',95,0,z,40,y,15);B(core,'k',74,y,z,2.5,24,2.5);B(core,'k',74,y+24,z,2.5,2.5,16);B(core,'#caa070',95,y-1,z+5,40,1.5,5,'dt')}
+
+/* ============ Upper floor (x -200..120, z -120..40, y 120..220) ============ */
+B(up,'w',-40,120,-116,328,100,8,'wall');
+B(up,'w',-196,120,-40,8,100,152,'wall');
+B(up,'w',116,120,-40,8,100,152,'wall');
+B(up,'w',-70,120,-70,4,100,100,'wall');           // partition: bedroom | lounge
+B(f2,'w',-190,120,36,20,100,8,'wall'); B(f2,'g',-135,120,37,90,96,2,'glass');
+B(f2,'w',-80,120,36,20,100,8,'wall');  B(f2,'g',-10,120,37,120,96,2,'glass');
+B(f2,'w',60,120,36,20,100,8,'wall');   B(f2,'g',92,120,37,44,96,2,'glass');
+B(f2,'w',116,120,36,8,100,8,'wall');   B(f2,'k',-40,214,38,330,6,8);
+[-135,-10,92].forEach(x=>B(f2,'k',x,120,38,2.5,96,2.5,'dt'));
+B(up,'g',73,120,-36,2,22,136,'glass');B(up,'k',73,142,-36,3,2.5,136);   // stairwell guard
+/* Bedroom */
+B(up,'rug2',-135,120,-60,100,1,110);
+B(up,'t',-135,120,-70,64,12,86);   B(up,'lin',-135,132,-68,60,8,80);
+B(up,'bl',-135,140,-52,60,3,50);   B(up,'w',-150,140,-100,22,5,12); B(up,'w',-120,140,-100,22,5,12);
+B(up,'t',-135,120,-114,70,36,4);
+[-175,-95].forEach(x=>{B(up,'t',x,120,-104,16,14,16);B(up,'lamp',x,134,-104,7,9,7,'em');H(up,x,138,-104,36)});
+B(up,'w',-95,134,-98,6,3,5,'dt');B(up,'bl',-175,134,-98,7,3,6,'dt');   // clock, book
+B(up,'t',-185,120,-15,12,72,40);                                        // wardrobe
+B(up,'k',-178.6,120,-15,.5,72,1.2,'dt');B(up,'k',-178.4,142,-25,.8,16,2,'dt');B(up,'k',-178.4,142,-5,.8,16,2,'dt');
+/* Lounge */
+B(up,'rug',-10,120,-60,100,1,70);  B(up,'#000',-10,120.6,-60,150,.5,110,'pl glowp');
+B(up,'sage',-10,120,-96,90,14,26); B(up,'sage',-10,128,-106,90,20,8);
+B(up,'t',-10,120,-60,40,9,22);
+B(up,'tan',-30,120,-15,26,12,24);  B(up,'tan',-30,128,-4,26,18,5);
+B(up,'pot',-60,120,10,12,10,12);   B(up,'leaf',-60,130,10,14,24,14);
+B(up,'t',35,150,-110,44,3,10);[[22,'bl'],[31,'rug'],[40,'cush']].forEach(([x,c])=>B(up,c,x,153,-110,7,14,8,'dt'));
+B(up,'tan',-10,160,-110.5,36,24,2);B(up,'lin',-10,163,-109.8,30,18,1);
+
+/* ============ Terrace on ground roof (z 40..120) ============ */
+B(core,'g',-40,120,118,324,22,2,'glass'); B(core,'g',-196,120,80,2,22,80,'glass');
+B(core,'k',-40,142,118,326,2.5,3);B(core,'k',-196,142,80,3,2.5,80);
+[-196,-116,-36,44,120].forEach(x=>B(core,'k',x,120,118,3,24,3,'dt'));
+[-150,-112].forEach(x=>B(core,'lin',x,120,85,24,7,52));
+B(core,'t',-131,120,85,10,12,10);B(core,'w',-131,132,85,12,2,12,'dt');
+
+/* ============ Roof (lifts in cutaway) ============ */
+B(roof,'k',-40,220,-40,350,10,190,'wall');
+B(roof,'k',-40,230,-122,364,4,6); B(roof,'k',-40,230,40,364,4,6);
+[-140,-70,0,70].forEach(x=>{B(roof,'k',x,230,-45,60,5,44);B(roof,'g',x,235,-45,52,2,36,'glass')});
+
+/* ============ Pool terrace (mid-level ledge) ============ */
+B(core,'w',222,0,-20,196,110,200,'wall');
+B(core,'t',222,110,-20,196,4,200);
+B(core,'w',222,114,-88,148,8,8); B(core,'w',222,114,24,148,8,8);
+B(core,'w',152,114,-32,8,8,104); B(core,'w',292,114,-32,8,8,104);
+B(core,'stone',222,122,-88,156,1.5,11);B(core,'stone',222,122,24,156,1.5,11);B(core,'stone',152,122,-32,11,1.5,112);B(core,'stone',292,122,-32,11,1.5,112);
+B(core,'water',222,114,-32,132,5,104,'water');
+B(core,'stone',163,114,-75,10,8,24);B(core,'stone',173,114,-75,10,6.5,24);          // entry steps
+[-70,-58].forEach(z=>B(core,'#c9d0d4',285,114,z,2,24,2));[126,134].forEach(y=>B(core,'#c9d0d4',285,y,-64,2,2,14,'dt'));  // ladder
+B(core,'#fff',200,119.3,-40,40,.3,30,'pl rip');B(core,'#fff',250,119.3,-10,34,.3,26,'pl rip rip2');   // ripples
+B(core,'#000',222,119.5,-32,124,.3,96,'pl glowp cy');                                                  // pool light
+[185,245].forEach(x=>B(core,'lin',x,114,52,22,6,52));
+B(core,'pot',306,114,60,14,12,14); B(core,'leaf',306,126,60,16,30,16);
+
+/* ============ Timber stairs and patio ============ */
+for(let i=0;i<7;i++){const y=98-16*i,z=87+14*i;B(core,'t',190,0,z,60,y,14);B(core,'k',158,y,z,2.5,22,2.5,'dt');B(core,'k',158,y+22,z,2.5,2.5,14)}
+B(core,'t',215,0,240,230,2,120,'fl');
+B(core,'t',240,2,285,72,12,18); B(core,'cush',240,14,285,68,3,15);
+B(core,'t',240,2,250,26,14,26);B(core,'oak',240,16,250,34,2,34);
+B(core,'w',234,18,246,8,1,8,'dt');B(core,'#7fb3d5',246,18,254,4,5,4,'dt');
+[205,275].forEach(x=>B(core,'t',x,2,250,18,12,18));
+B(core,'lamp',275,14,250,6,8,6,'em');H(core,275,18,250,40);
+B(core,'lin',160,2,212,22,6,52,'dt');B(core,'t',160,2,212,24,2,54,'dt');
+B(core,'g',215,2,298,230,22,2,'glass');B(core,'k',215,24,298,232,2.5,3);
+[100,160,215,270,328].forEach(x=>B(core,'k',x,2,298,3,24,3,'dt'));
+[[118,196,0],[312,196,1.4]].forEach(([x,z,d])=>{const s=SW(core,x,z,d);B(s,'pot',0,2,0,18,12,18);B(s,'leaf',0,14,0,16,34,16)});
+
+/* ============ Bamboo & greenery (gentle sway) ============ */
+const bam=(x,z,n,dl)=>{const s=SW(core,x,z,dl);for(let i=0;i<n;i++){const h=90+rnd()*70,px=(rnd()-.5)*30,pz=(rnd()-.5)*24,k=i>3?'dt':'';
+  B(s,'bam',px,0,pz,3,h,3,k);B(s,'leaf',px,h-26,pz,12,28,12,k)}};
+bam(330,-105,8,0); bam(-235,-100,8,-1.2); bam(-235,60,6,-2.4); bam(108,165,5,-.6);
+
+gs.forEach(g=>g.el.appendChild(g.f));S.appendChild(root);   // one batched insertion into the live DOM
+
+/* ============ State ============ */
+const vp=$('#vp'),cam=$('#cam'),cap=$('#cap'),qb=$('#qb');
+const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const PRE={
+ over:{rx:-24,ry:-35,z:1,  x:70, h:70, zz:40, mode:'ext', note:'c_over'},
+ living:{rx:-42,ry:-12,z:2.1,x:-70,h:40, zz:-20,mode:'cut', note:'c_living'},
+ upper:{rx:-50,ry:-22,z:1.9,x:-60,h:130,zz:-40,mode:'cut', note:'c_upper'},
+ pool:{rx:-26,ry:-48,z:1.6,x:230,h:50, zz:130,mode:'ext', note:'c_pool'}};
+const t={...PRE.over},c={...PRE.over},KS=['rx','ry','z','x','h','zz'];
+let base=1,VW=innerWidth,VH=innerHeight,orbit=false,run=0,last=0,slow=0,dirty=1;
+const ptr=new Map();let pd=0,pm=false;
+
+/* ============ Labels (projected with the same maths as the CSS camera) ============ */
+const LB=[['living',-125,30,-40,'i'],['kitchen',20,95,-60,'i'],['stairs',95,50,-30,'i'],['bed',-135,160,-60,'i u'],['lounge',-10,150,-60,'i u'],
+ ['terrace',-40,150,85,''],['pool',222,130,-32,''],['patio',215,30,240,''],['roof',-40,250,-40,'e']];
+const lf=document.createDocumentFragment();
+const lbs=LB.map(([k,x,y,z,cl])=>{const e=document.createElement('div');e.className='lb '+cl;lf.appendChild(e);return{e,k,x,y,z}});
+$('#lbs').appendChild(lf);
+function place(){const r=Math.PI/180,a=c.ry*r,b=c.rx*r,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),s=c.z*base;
+  for(const l of lbs){const X=l.x-c.x,Y=c.h-l.y,Z=l.z-c.zz,x1=X*ca+Z*sa,z1=Z*ca-X*sa,y2=Y*cb-z1*sb,z2=(Y*sb+z1*cb)*s,f=2200/(2200-z2);
+    l.e.style.visibility=(f>0&&z2<1900)?'':'hidden';
+    l.e.style.transform=`translate3d(${VW/2+x1*s*f}px,${VH/2+(.06*VH+y2*s)*f}px,0) translate(-50%,-50%)`}}
+
+/* ============ Language ============ */
+function applyLang(){const d=T[lang];document.documentElement.lang=lang;document.title=d.t;
+  $$('[data-i]').forEach(e=>e.textContent=d[e.dataset.i]);$$('[data-a]').forEach(e=>e.setAttribute('aria-label',d[e.dataset.a]));
+  cap.textContent=d[capKey];lbs.forEach(l=>l.e.textContent=d['r_'+l.k]);vp.setAttribute('aria-label',d.aria);
+  $$('[data-lang]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lang===lang));qbText()}
+const setCap=k=>{capKey=k;cap.textContent=T[lang][k]};
+
+/* ============ Quality (Auto downgrades itself if frames run slow) ============ */
+let Q=st('tl-q');if(!['auto','high','lite'].includes(Q))Q='auto';
+const weak=(navigator.hardwareConcurrency||8)<=4||(navigator.deviceMemory||8)<=2;
+let demoted=weak,lite=false;
+function applyQ(){lite=Q==='lite'||(Q==='auto'&&demoted);bd.classList.toggle('lite',lite);qbText()}
+function qbText(){const d=T[lang];qb.textContent=d.q+': '+d[Q]+(Q==='auto'&&lite?' ('+d.lite+')':'')}
+
+/* ============ Lighting (tint is stepped ~14 Hz so the 3D faces repaint rarely; sky/glow fade on the compositor) ============ */
+const LT={day:[255,244,214,0,.5],sunset:[255,126,52,.24,.2],night:[14,24,62,.6,0]},L=[...LT.day];let lk='day',lstep=0,lt=0;
+function applyL(){S.style.setProperty('--tn',`rgba(${L[0]|0},${L[1]|0},${L[2]|0},${L[3].toFixed(3)})`);S.style.setProperty('--lo',L[4].toFixed(2))}
+function setLight(k,quiet){lk=k;bd.classList.toggle('sunset',k==='sunset');bd.classList.toggle('night',k==='night');
+  $$('[data-lt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lt===k));st('tl-lt',k);
+  if(reduce||quiet){L.splice(0,5,...LT[k]);applyL()}else{lstep=1;wake()}
+  if(!quiet)setCap('l_'+k)}
+
+/* ============ Mode / toggles / presets ============ */
+function setMode(m,manual){bd.classList.toggle('cut',m==='cut');bd.classList.toggle('xray',m==='xray');
+  $$('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===m));if(manual)setCap('m_'+m)}
+function tog(k,v){bd.classList.toggle(k,v);$$(`[data-tg="${k}"]`).forEach(b=>b.setAttribute('aria-pressed',!!v))}
+function go(name){const p=PRE[name];Object.assign(t,{rx:p.rx,ry:p.ry,z:p.z,x:p.x,h:p.h,zz:p.zz});setMode(p.mode);tog('hu',0);tog('lift',0);setCap(p.note);
+  $$('[data-pre]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pre===name));wake()}
+
+/* ============ Camera loop: sleeps when nothing moves ============ */
+const clampZ=()=>t.z=Math.max(.5,Math.min(3.5,t.z)),cl=v=>Math.max(-88,Math.min(-4,v));
+const fit=()=>{VW=innerWidth;VH=innerHeight;base=Math.max(.45,Math.min(VW/900,VH/680,1.3));dirty=1;wake()};
+addEventListener('resize',fit);
+function pan(dx,dy){const k=1/(c.z*base),r=c.ry*Math.PI/180,sn=Math.sin(r),cs=Math.cos(r);
+  t.x=Math.max(-520,Math.min(520,t.x-dx*k*cs+dy*k*sn));t.zz=Math.max(-520,Math.min(520,t.zz-dx*k*sn-dy*k*cs));wake()}
+function wake(){if(!run){run=1;last=0;requestAnimationFrame(frame)}}
+function frame(now){
+  const dt=last?now-last:16;last=now;const m=orbit&&!ptr.size;if(m)t.ry+=.18;
+  const k=reduce?1:(ptr.size?.3:.075);let mv=0;
+  for(const a of KS){const d=t[a]-c[a];if(Math.abs(d)>(a==='z'?.0006:.02)){c[a]+=d*k;mv=1}else c[a]=t[a]}
+  if(mv||m||dirty){cam.style.transform=`scale(${c.z*base}) rotateX(${c.rx}deg) rotateY(${c.ry}deg) translate3d(${-c.x}px,${c.h}px,${-c.zz}px)`;place();dirty=0}
+  if(lstep&&now-lt>70){lt=now;let done=1;const T2=LT[lk];
+    for(let i=0;i<5;i++){const d=T2[i]-L[i];if(Math.abs(d)<(i<3?1:.004))L[i]=T2[i];else{L[i]+=d*.3;done=0}}
+    applyL();if(done)lstep=0}
+  if(Q==='auto'&&!lite&&(mv||m)&&dt<200){slow=Math.max(0,slow+(dt>34?1:-.5));if(slow>30){demoted=true;applyQ()}}   // auto lite
+  if(mv||m||lstep)requestAnimationFrame(frame);else run=0}
+
+/* ============ Input: orbit, Shift/right/middle-drag pan, pinch zoom + two-finger pan, wheel, keyboard ============ */
+vp.addEventListener('pointerdown',e=>{ptr.set(e.pointerId,[e.clientX,e.clientY]);pm=e.shiftKey||e.button>0;pd=0;vp.classList.add('drag');vp.setPointerCapture(e.pointerId);wake()});
+vp.addEventListener('pointermove',e=>{const p=ptr.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];p[0]=e.clientX;p[1]=e.clientY;
+  if(ptr.size>1){const[a,b]=[...ptr.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd){t.z*=d/pd;clampZ()}pd=d;pan(dx/2,dy/2)}
+  else if(pm)pan(dx,dy);else{t.ry+=dx*.4;t.rx=cl(t.rx-dy*.3)}wake()});
+const end=e=>{ptr.delete(e.pointerId);pd=0;if(!ptr.size)vp.classList.remove('drag')};
+vp.addEventListener('pointerup',end);vp.addEventListener('pointercancel',end);
+vp.addEventListener('contextmenu',e=>e.preventDefault());
+vp.addEventListener('wheel',e=>{e.preventDefault();t.z*=e.deltaY<0?1.08:.926;clampZ();wake()},{passive:false});
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.length===1?e.key.toLowerCase():e.key,sh=e.shiftKey;
+  const m={ArrowLeft:()=>sh?pan(25,0):t.ry-=6,ArrowRight:()=>sh?pan(-25,0):t.ry+=6,ArrowUp:()=>sh?pan(0,25):t.rx=cl(t.rx-4),ArrowDown:()=>sh?pan(0,-25):t.rx=cl(t.rx+4),
+   w:()=>pan(0,25),s:()=>pan(0,-25),a:()=>pan(25,0),d:()=>pan(-25,0),'+':()=>{t.z*=1.1;clampZ()},'=':()=>{t.z*=1.1;clampZ()},'-':()=>{t.z*=.91;clampZ()}}[k];
+  if(m){m();wake();e.preventDefault()}});
+
+$('#modes').addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(b)return setMode(b.dataset.mode,1);
+  const g=e.target.closest('[data-tg]');if(g)tog(g.dataset.tg,!bd.classList.contains(g.dataset.tg))});
+$('#lts').addEventListener('click',e=>{const b=e.target.closest('[data-lt]');if(b)setLight(b.dataset.lt)});
+$('#pres').addEventListener('click',e=>{const b=e.target.closest('[data-pre]');if(b)go(b.dataset.pre)});
+$('.lg').addEventListener('click',e=>{const b=e.target.closest('[data-lang]');if(b){lang=b.dataset.lang;st('tl-lang',lang);applyLang()}});
+$('#zi').onclick=()=>{t.z*=1.2;clampZ();wake()};
+$('#zo').onclick=()=>{t.z/=1.2;clampZ();wake()};
+$('#rst').onclick=()=>{t.ry=Math.round(t.ry/360)*360;go('over')};
+const ob=$('#orb');ob.onclick=()=>{orbit=!orbit;ob.setAttribute('aria-pressed',orbit);wake()};
+qb.onclick=()=>{Q={auto:'high',high:'lite',lite:'auto'}[Q];demoted=Q==='auto'?weak:false;slow=0;st('tl-q',Q);applyQ()};
+
+/* ============ Init ============ */
+applyLang();applyQ();
+const l0=st('tl-lt');setLight(T.en&&LT[l0]?l0:'day',true);
+wake();
+</script>
+</body>
+</html>
